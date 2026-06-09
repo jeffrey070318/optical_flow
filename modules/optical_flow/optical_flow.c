@@ -9,6 +9,7 @@
 #include "bsp_log.h"
 #include "memory.h"
 #include "stdlib.h"
+#include <math.h>
 
 /** 保存所有光流实例,用于串口回调中分发接收到的数据. */
 static OpticalFlowInstance *optical_flow_instances[OPTICAL_FLOW_MAX_INSTANCE] = {NULL};
@@ -128,6 +129,11 @@ static void OpticalFlowApplyPayload(OpticalFlowInstance *instance)
 
     instance->data.delta_x = dx;
     instance->data.delta_y = dy;
+
+    /* 位移小于 0.1mm 视为传感器噪声,不累积位置,避免静止时飘移. */
+    if (fabsf(dx) < 1e-4f && fabsf(dy) < 1e-4f)
+        return;
+
     instance->data.position_x += dx;
     instance->data.position_y += dy;
 
