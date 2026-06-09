@@ -96,6 +96,17 @@ static void OpticalFlowApplyPayload(OpticalFlowInstance *instance)
 
     angle_x = (float)raw->flow_x_integral / scale;
     angle_y = (float)raw->flow_y_integral / scale;
+
+    /* 旋转补偿: 扣除车体 pitch/roll 旋转引入的伪角位移. */
+    if (instance->config.imu_data != NULL)
+    {
+        const OpticalFlow_IMU_Data_s *imu = instance->config.imu_data;
+        float dt = (float)raw->integration_timespan * 0.000001f;
+        /* pitch(绕 Y 轴)影响光流 X 轴, roll(绕 X 轴)影响光流 Y 轴. */
+        angle_x -= imu->gyro_y * dt;
+        angle_y -= imu->gyro_x * dt;
+    }
+
     instance->data.delta_angle_x = angle_x;
     instance->data.delta_angle_y = angle_y;
 
@@ -112,9 +123,17 @@ static void OpticalFlowApplyPayload(OpticalFlowInstance *instance)
     if (raw->valid < instance->config.min_valid_threshold || raw->ground_distance == 0xFFFF)
         return;
 
+    /* 高度修正: 将 TOF 斜距投影为垂直高度. */
+    float height = (float)raw->ground_distance;
+    if (instance->config.imu_data != NULL)
+    {
+        const OpticalFlow_IMU_Data_s *imu = instance->config.imu_data;
+        height *= cosf(imu->pitch) * cosf(imu->roll);
+    }
+
     /* 角位移(rad) * 高度(mm) / 1000 = 实际平移(m). */
-    dx = angle_x * (float)raw->ground_distance * 0.001f;
-    dy = angle_y * (float)raw->ground_distance * 0.001f;
+    dx = angle_x * height * 0.001f;
+    dy = angle_y * height * 0.001f;
 
     /* 根据车底实际安装方向修正光流坐标系到车体坐标系. */
     if (instance->config.swap_xy)
@@ -126,6 +145,18 @@ static void OpticalFlowApplyPayload(OpticalFlowInstance *instance)
 
     dx *= (float)instance->config.x_direction;
     dy *= (float)instance->config.y_direction;
+
+    /* 坐标旋转: 将车体坐标系下的位移转到世界坐标系. */
+    if (instance->config.imu_data != NULL)
+    {
+        const OpticalFlow_IMU_Data_s *imu = instance->config.imu_data;
+        float c = cosf(imu->yaw);
+        float s = sinf(imu->yaw);
+        float world_dx = dx * c - dy * s;
+        float world_dy = dx * s + dy * c;
+        dx = world_dx;
+        dy = world_dy;
+    }
 
     instance->data.delta_x = dx;
     instance->data.delta_y = dy;

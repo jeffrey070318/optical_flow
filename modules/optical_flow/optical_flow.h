@@ -74,6 +74,21 @@ typedef struct
 typedef struct optical_flow_instance OpticalFlowInstance;
 
 /**
+ * @brief IMU 数据消息格式.
+ *
+ * 通过 message_center 的 "imu_data" 话题在模块间传递.
+ * IMU 模块作为发布者填充并推送,光流模块作为订阅者读取.
+ */
+typedef struct
+{
+    float yaw;    /**< 航向角,单位 rad,绕世界 Z 轴. */
+    float pitch;  /**< 俯仰角,单位 rad,绕车体 Y 轴. */
+    float roll;   /**< 横滚角,单位 rad,绕车体 X 轴. */
+    float gyro_x; /**< 车体 X 轴角速度,单位 rad/s. */
+    float gyro_y; /**< 车体 Y 轴角速度,单位 rad/s. */
+} OpticalFlow_IMU_Data_s;
+
+/**
  * @brief 光流模块初始化配置.
  */
 typedef struct
@@ -90,6 +105,8 @@ typedef struct
     uint16_t daemon_reload_count;                   /**< 离线检测计数,填 0 默认 10. */
     void (*offline_callback)(void *);               /**< 模块离线回调,为空时使用默认串口重启逻辑. */
     void (*update_callback)(OpticalFlowInstance *); /**< 有效定位数据更新后的用户回调. */
+
+    const OpticalFlow_IMU_Data_s *imu_data; /**< IMU 数据指针,为空时不启用 IMU 融合. */
 } OpticalFlow_Init_Config_s;
 
 /**
